@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
+app.set('trust proxy', 1); // behind the host's proxy, so rate limiting sees real visitor IPs
 const PORT = process.env.PORT || 3000;
 const DATA = path.join(__dirname, 'data');
 const MAX_PHOTOS = 15;
