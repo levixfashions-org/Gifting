@@ -160,7 +160,7 @@ function buildAvatar(key,title){
   const sync=()=>{d.querySelectorAll('[data-k]').forEach(el=>{el.value=AV[key][el.dataset.k]});
     d.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.b===AV[key].body));
     d.querySelector('.topl').firstChild.textContent=AV[key].body==='m'?'Vest ':'Top '};
-  d.querySelectorAll('[data-k]').forEach(el=>{el.oninput=()=>{AV[key][el.dataset.k]=el.value}});
+  d.querySelectorAll('[data-k]').forEach(el=>{el.oninput=()=>{AV[key][el.dataset.k]=el.value;if(el.dataset.k==='hair')st.hairSet=true}});
   d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{AV[key]={...AV[key],body:b.dataset.b,...LOOKS[b.dataset.b]};sync()});
   sync();
   const R=110; // circle radius on the 240px canvas
@@ -196,6 +196,18 @@ function buildAvatar(key,title){
     faceMesh[key]=null;stat.textContent='Building 3D face…';
     detectFace(out).then(m=>{
       if(tk!==st.tk)return;faceMesh[key]=m;
+      if(m){ // match skin and hair colour to the photo
+        const avg=(pts,rad)=>{let r=0,g=0,b=0,c=0;for(const[u,v]of pts){const X=Math.round(u*S),Y=Math.round(v*S);if(X<rad||Y<rad||X>S-rad||Y>S-rad)continue;
+          const p=oc.getImageData(X-rad,Y-rad,rad*2,rad*2).data;for(let i=0;i<p.length;i+=4){r+=p[i];g+=p[i+1];b+=p[i+2];c++}}
+          return c?[r/c,g/c,b/c]:null};
+        const L=i=>[m[i*3],m[i*3+1]], hex=a=>'#'+a.map(x=>Math.round(x).toString(16).padStart(2,'0')).join('');
+        const sk=avg([L(50),L(280),L(101),L(330)],6);
+        if(sk){AV[key].skin=hex(sk);d.querySelector('[data-k=skin]').value=AV[key].skin}
+        const top=L(10),chin=L(152),fh=chin[1]-top[1];
+        const hr=avg([[top[0],top[1]-fh*.1],[top[0]-fh*.18,top[1]-fh*.04],[top[0]+fh*.18,top[1]-fh*.04]],5);
+        if(hr&&sk&&!st.hairSet){const dist=Math.hypot(hr[0]-sk[0],hr[1]-sk[1],hr[2]-sk[2]);
+          if(dist>45){AV[key].hair=hex(hr.map(x=>x*.92));d.querySelector('[data-k=hair]').value=AV[key].hair}}
+      }
       stat.textContent=m?'3D face ready ✓':'No face found, a flat photo will be used. Try a straight, well-lit photo.';
       stat.style.color=m?'#7be0a0':'#ffb3b3';
     });
