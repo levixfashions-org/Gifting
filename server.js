@@ -12,7 +12,7 @@ const MAX_PHOTOS = 15;
 fs.mkdirSync(DATA, { recursive: true });
 
 const newId = () => crypto.randomBytes(6).toString('base64url').replace(/[-_]/g, 'x').slice(0, 9);
-const HEX = /^#[0-9a-f]{6}$/i, STYLES = ['short', 'long', 'bun', 'none'];
+const HEX = /^#[0-9a-f]{6}$/i, STYLES = ['short', 'long', 'bun', 'none'], BODIES = ['m', 'f'];
 function mesh(m) {
   if (!Array.isArray(m) || m.length !== 468 * 3 || !m.every(v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 5)) return null;
   return m.map(v => Math.round(v * 10000) / 10000);
@@ -20,7 +20,7 @@ function mesh(m) {
 function avatar(raw, hasFace, face, def, m) {
   raw = raw && typeof raw === 'object' ? raw : {};
   const c = (v, d) => (HEX.test(v) ? v : d);
-  return { face: hasFace ? face : null, mesh: hasFace ? mesh(m) : null, skin: c(raw.skin, def.skin), hair: c(raw.hair, def.hair), style: STYLES.includes(raw.style) ? raw.style : def.style, top: c(raw.top, def.top), bottom: c(raw.bottom, def.bottom) };
+  return { face: hasFace ? face : null, mesh: hasFace ? mesh(m) : null, body: BODIES.includes(raw.body) ? raw.body : def.body, skin: c(raw.skin, def.skin), hair: c(raw.hair, def.hair), style: STYLES.includes(raw.style) ? raw.style : def.style, top: c(raw.top, def.top), bottom: c(raw.bottom, def.bottom) };
 }
 const clean = (s, n) => String(s || '').replace(/[<>]/g, '').trim().slice(0, n);
 
@@ -68,8 +68,8 @@ app.post('/api/gifts', limit, upload.fields([{ name: 'photos', maxCount: MAX_PHO
       try { ms = JSON.parse(req.body.meshes || '{}'); } catch (e) {}
       const F = req.files || {};
       return {
-        from: avatar(a.from, !!(F.face_from && F.face_from[0]), 'face_from.jpg', { skin: '#f3d2b4', hair: '#d9a441', style: 'long', top: '#f4f0ea', bottom: '#3f6fb0' }, ms.from),
-        to: avatar(a.to, !!(F.face_to && F.face_to[0]), 'face_to.jpg', { skin: '#f0c8a6', hair: '#3b2418', style: 'short', top: '#2b3a55', bottom: '#6b5a45' }, ms.to)
+        from: avatar(a.from, !!(F.face_from && F.face_from[0]), 'face_from.jpg', { body: 'm', skin: '#e8b894', hair: '#4a2e1f', style: 'short', top: '#7a5a3c', bottom: '#8b6b4a' }, ms.from),
+        to: avatar(a.to, !!(F.face_to && F.face_to[0]), 'face_to.jpg', { body: 'f', skin: '#f1d0b5', hair: '#e2c27a', style: 'long', top: '#f5f2ee', bottom: '#3d6ea8' }, ms.to)
       };
     })(),
     photos: pics.map((f, i) => ({ file: f.filename, caption: clean(captions[i], 120) })),
@@ -97,6 +97,7 @@ app.use('/gift-files/:id', (req, res, next) => {
 });
 
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build')));
+app.use('/vendor/three-addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
 app.use('/vendor/facemesh', express.static(path.join(__dirname, 'node_modules/@mediapipe/face_mesh')));
 app.use('/vendor/delaunator', express.static(path.join(__dirname, 'node_modules/delaunator')));
 app.use('/vendor/qr', express.static(path.join(__dirname, 'node_modules/qrcode-generator')));

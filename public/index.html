@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Our Museum – gift your memories as a 3D museum</title>
+<title>Our Museum · gift your memories as a 3D museum</title>
 <meta name="description" content="Turn your photos into a walkable 3D museum. Share it with one scan of a heart QR code.">
 <link rel="stylesheet" href="/css/style.css">
 </head><body>
@@ -54,7 +54,7 @@
     <div class="result" id="result">
       <h2>Your museum is ready</h2>
       <p class="sub">Scan to test it, then send or print this QR for them.</p>
-      <div class="qrbox"><canvas id="qr" width="480" height="480"></canvas></div>
+      <div class="qrbox"><canvas id="qr" width="960" height="960"></canvas></div>
       <div class="link"><input type="text" id="url" readonly><button class="btn" id="copy">Copy</button></div>
       <a class="btn ghost" id="open" target="_blank">Open the museum</a>
       <a class="btn ghost" id="dl" download="our-museum-qr.png">Download QR</a>
@@ -137,8 +137,8 @@ function detectFace(canvas){ // returns flat [x,y,z]*468 (x,y in 0..1 of the ima
 }
 
 // ---------- avatars ----------
-const AV={from:{skin:'#f0c8a6',hair:'#3b2418',style:'short',top:'#2b3a55',bottom:'#6b5a45'},
-          to:{skin:'#f3d2b4',hair:'#d9a441',style:'long',top:'#f4f0ea',bottom:'#3f6fb0'}};
+const LOOKS={m:{hair:'#4a2e1f',style:'short',top:'#7a5a3c',bottom:'#8b6b4a'},f:{hair:'#e2c27a',style:'long',top:'#f5f2ee',bottom:'#3d6ea8'}};
+const AV={from:{body:'m',skin:'#e8b894',...LOOKS.m},to:{body:'f',skin:'#f1d0b5',...LOOKS.f}};
 const faceBlob={from:null,to:null}, faceMesh={from:null,to:null};
 function buildAvatar(key,title){
   const d=document.createElement('div');d.className='av';
@@ -146,24 +146,30 @@ function buildAvatar(key,title){
   <input type="range" class="zoom" min="1" max="3" step="0.01" value="1" disabled aria-label="Zoom">
   <button type="button" class="btn ghost up">Upload face photo</button>
   <div class="fstat" style="font-size:13px;color:var(--mute);min-height:1.3em;margin-top:8px"></div><input type="file" accept="image/*" hidden>
+  <div class="seg"><button type="button" data-b="f">Girl</button><button type="button" data-b="m">Boy</button></div>
   <div class="opts">
    <label>Skin <input type="color" data-k="skin"></label>
    <label>Hair <input type="color" data-k="hair"></label>
-   <label>Top <input type="color" data-k="top"></label>
+   <label class="topl">Top <input type="color" data-k="top"></label>
    <label>Pants <input type="color" data-k="bottom"></label>
    <label style="grid-column:1/-1">Hair style <select data-k="style"><option value="short">Short</option><option value="long">Long</option><option value="bun">Bun</option><option value="none">None</option></select></label>
   </div>`;
   $('avs').appendChild(d);
   const cv=d.querySelector('canvas'),cx=cv.getContext('2d'),zoom=d.querySelector('.zoom'),file=d.querySelector('input[type=file]');
   const st={img:null,s0:1,z:1,ox:0,oy:0,tk:0};
-  d.querySelectorAll('[data-k]').forEach(el=>{el.value=AV[key][el.dataset.k];el.oninput=()=>{AV[key][el.dataset.k]=el.value}});
+  const sync=()=>{d.querySelectorAll('[data-k]').forEach(el=>{el.value=AV[key][el.dataset.k]});
+    d.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.b===AV[key].body));
+    d.querySelector('.topl').firstChild.textContent=AV[key].body==='m'?'Vest ':'Top '};
+  d.querySelectorAll('[data-k]').forEach(el=>{el.oninput=()=>{AV[key][el.dataset.k]=el.value}});
+  d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{AV[key]={...AV[key],body:b.dataset.b,...LOOKS[b.dataset.b]};sync()});
+  sync();
   const R=110; // circle radius on the 240px canvas
   function draw(ctx,k,off,mask){
     ctx.save();ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
     ctx.fillStyle='#1d1620';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
     if(st.img){const s=st.s0*st.z*k;ctx.drawImage(st.img,(120+st.ox)*k+off-st.img.width*s/2,(120+st.oy)*k+off-st.img.height*s/2,st.img.width*s,st.img.height*s)}
     ctx.restore();
-    if(mask){cx.save();cx.fillStyle='rgba(15,12,17,.72)';cx.beginPath();cx.rect(0,0,240,240);cx.arc(120,120,R,0,7);cx.fill('evenodd');cx.strokeStyle='#e8557a';cx.lineWidth=2;cx.beginPath();cx.arc(120,120,R,0,7);cx.stroke();cx.restore()}
+    if(mask){cx.save();cx.fillStyle='rgba(15,12,17,.72)';cx.beginPath();cx.rect(0,0,240,240);cx.arc(120,120,R,0,7);cx.fill('evenodd');cx.strokeStyle='#ffffff';cx.lineWidth=2;cx.beginPath();cx.arc(120,120,R,0,7);cx.stroke();cx.restore()}
   }
   function paint(){draw(cx,1,0,true);if(!st.img){cx.fillStyle='#a99fae';cx.font='14px system-ui';cx.textAlign='center';cx.fillText('No face photo',120,124)}}
   function clamp(){const w=st.img.width*st.s0*st.z,h=st.img.height*st.s0*st.z;const mx=Math.max(0,(w-2*R)/2),my=Math.max(0,(h-2*R)/2);st.ox=Math.min(mx,Math.max(-mx,st.ox));st.oy=Math.min(my,Math.max(-my,st.oy))}
@@ -197,7 +203,7 @@ function buildAvatar(key,title){
   }
   paint();
 }
-buildAvatar('from','You');buildAvatar('to','Them');
+buildAvatar('from','You (the giver)');buildAvatar('to','Them (the receiver)');
 
 const drop=$('drop');
 drop.onclick=()=>$('file').click();
@@ -206,21 +212,28 @@ $('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('on')}));
 drop.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
 
+function heartPts(S){const P=[];for(let i=0;i<240;i++){const t=i/240*Math.PI*2,hx=16*Math.sin(t)**3,hy=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);P.push([S*(.5+hx*.0295),S*(.43-hy*.0295)])}return P}
+function inPoly(P,x,y){let c=false;for(let a=0,b=P.length-1;a<P.length;b=a++){const[ax,ay]=P[a],[bx,by]=P[b];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)c=!c}return c}
 function drawQR(url){
+  // heart-shaped QR: the real code sits in the middle with a clean quiet zone; decorative dots fill the rest of the heart
   const qr=qrcode(0,'H');qr.addData(url);qr.make();
-  const n=qr.getModuleCount(),c=$('qr'),x=c.getContext('2d'),q=2,size=c.width,cell=size/(n+q*2);
-  x.fillStyle='#fff';x.fillRect(0,0,size,size);
-  x.fillStyle='#c2185b';
-  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(qr.isDark(r,k))x.fillRect(Math.floor((k+q)*cell),Math.floor((r+q)*cell),Math.ceil(cell),Math.ceil(cell));
-  // small heart in the centre (H level error correction tolerates it)
-  const cx=size/2,cy=size/2,s=size*.055;
-  x.fillStyle='#fff';x.beginPath();x.arc(cx,cy,s*1.9,0,7);x.fill();
-  x.fillStyle='#e8557a';x.beginPath();
-  x.moveTo(cx,cy+s*1.1);x.bezierCurveTo(cx-s*2.2,cy-s*.2,cx-s*.9,cy-s*1.6,cx,cy-s*.5);
-  x.bezierCurveTo(cx+s*.9,cy-s*1.6,cx+s*2.2,cy-s*.2,cx,cy+s*1.1);x.fill();
+  const n=qr.getModuleCount(),c=$('qr'),x=c.getContext('2d'),S=c.width,P=heartPts(S);
+  const cell=Math.floor(S*.32/n),qs=cell*n,ox=Math.round((S-qs)/2),oy=Math.round(S*.49-qs/2),q=2,pink='#d81b60';
+  x.fillStyle='#fff';x.fillRect(0,0,S,S);
+  x.fillStyle='#fff5f8';x.beginPath();P.forEach(([px,py],i)=>i?x.lineTo(px,py):x.moveTo(px,py));x.closePath();x.fill();
+  x.fillStyle=pink;
+  for(let py=oy-Math.ceil(oy/cell)*cell;py<S;py+=cell)for(let px=ox-Math.ceil(ox/cell)*cell;px<S;px+=cell){
+    if(px>=ox-q*cell&&px<ox+qs+q*cell&&py>=oy-q*cell&&py<oy+qs+q*cell)continue;
+    if(!inPoly(P,px-cell*.8,py-cell*.8)||!inPoly(P,px+cell*1.8,py-cell*.8)||!inPoly(P,px-cell*.8,py+cell*1.8)||!inPoly(P,px+cell*1.8,py+cell*1.8))continue;
+    const h=Math.sin(px*12.9898+py*78.233)*43758.5453;if(h-Math.floor(h)<.52)continue;
+    x.beginPath();x.roundRect(px+cell*.1,py+cell*.1,cell*.8,cell*.8,cell*.3);x.fill();
+  }
+  x.fillStyle='#fff';x.fillRect(ox-q*cell,oy-q*cell,qs+2*q*cell,qs+2*q*cell);
+  x.fillStyle=pink;for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(qr.isDark(r,k))x.fillRect(ox+k*cell,oy+r*cell,cell,cell);
+  x.strokeStyle=pink;x.lineWidth=S*.016;x.lineJoin='round';x.beginPath();P.forEach(([px,py],i)=>i?x.lineTo(px,py):x.moveTo(px,py));x.closePath();x.stroke();
+  x.font=`italic ${Math.round(S*.042)}px Georgia,serif`;x.textAlign='center';x.fillText('scan me \u2661',S/2,S*.985);
   $('dl').href=c.toDataURL('image/png');
 }
-
 $('go').onclick=async()=>{
   $('err').textContent='';
   if(!items.length){$('err').textContent='Add at least one photo first.';return}

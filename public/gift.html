@@ -1,26 +1,35 @@
 <!DOCTYPE html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
 <title>Our Museum</title>
 <link rel="stylesheet" href="/css/gift.css">
-<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three-addons/"}}</script>
 </head><body>
 <canvas id="c"></canvas>
 
 <div id="intro">
-  <div>
+  <div class="inner">
     <h1>Our Museum</h1>
-    <div class="ft">From <b id="iFrom">…</b> &nbsp;To <b id="iTo">…</b></div>
-    <div class="bar"><i id="prog"></i></div>
-    <button id="enter">Step inside</button>
+    <div class="ft">From <em id="iFrom">…</em> <span>To</span> <em id="iTo">…</em></div>
+    <div id="loading"><div class="bar"><i id="prog"></i></div><small>Preparing your museum</small></div>
+    <div id="startBox">
+      <button id="enter">Start</button>
+      <label class="fs"><input type="checkbox" id="fs"> Open in full screen</label>
+    </div>
   </div>
 </div>
 
-<div id="hint">Walk with W A S D or the joystick · drag to look around · tap a photo to see it bigger</div>
+<div id="hint">Drag to look around · WASD or the joystick to walk · tap a photo to view it</div>
 <div id="stick"><div id="knob"></div></div>
+<div id="actions">
+  <button id="bSit">Sit down</button>
+  <button id="bDance">Dance</button>
+  <button id="bFull" aria-label="Full screen">⛶</button>
+</div>
+<div id="view"><div class="pill">Viewing</div><div class="vb"><p id="vCap"></p><small>Tap anywhere to go back</small></div></div>
 <div id="msg"><p id="msgText"></p><small id="msgFrom"></small></div>
-<div id="lb"><img id="lbImg" alt=""><p id="lbCap"></p><small>Tap anywhere to close</small></div>
-<div id="err"><div><h1 class="serif" style="font-weight:400">This museum could not be found</h1><p style="color:#a99fae;margin-top:10px">Check the link or scan the QR code again.</p></div></div>
+<div id="err"><div><h1>This museum could not be found</h1><p>Check the link or scan the QR code again.</p></div></div>
 
 <script src="/vendor/delaunator/delaunator.min.js"></script>
 <script type="module" src="/js/gallery.js"></script>
