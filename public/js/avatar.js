@@ -65,19 +65,20 @@ function buildHair(style, male, color, hr, RX, RY, RZ) {
   }
   const scalp = (az, ph, k = 1.03) => new THREE.Vector3(Math.sin(ph) * Math.sin(az) * RX * k, Math.cos(ph) * RY * k, Math.sin(ph) * Math.cos(az) * RZ * k);
   if (style === 'long') {
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 190; i++) {
       const az = Math.PI * (.32 + rnd() * 1.36), ph = Math.PI * (.08 + rnd() * .38);
-      const p = scalp(az, ph); const path = [p.clone()], len = .3 + rnd() * .16, segs = 10;
-      const dir = p.clone().normalize().multiplyScalar(.3).add(new THREE.Vector3(0, -.7, 0)).normalize();
+      const p = scalp(az, ph); const path = [p.clone()], len = .34 + rnd() * .16, segs = 12;
+      const dir = p.clone().normalize().multiplyScalar(.42).add(new THREE.Vector3(0, -.58, 0)).normalize(), ph0 = rnd() * 6;
       for (let k = 0; k < segs; k++) {
         dir.lerp(new THREE.Vector3(p.x * .25, -1, Math.min(0, p.z) * .3).normalize(), .4).normalize();
         const q = path[path.length - 1].clone().addScaledVector(dir, len / segs);
-        pushOut(q, 1.07);
+        const wv = Math.sin(k * 1.1 + ph0) * .006 * (k / segs + .3); q.x += wv * Math.cos(Math.atan2(q.z, q.x)); q.z -= wv * .3;
+        pushOut(q, 1.1);
         if (q.y < -RY * .55) { const t = Math.min(1, (-RY * .55 - q.y) / (RY * .7)); q.z = Math.min(q.z, lerpA(q.z, -.1, t)); q.x = lerpA(q.x, Math.max(-.15, Math.min(.15, q.x)), t); }
         if (face(q)) q.x = Math.sign(q.x || 1) * RX * .9;
         path.push(q);
       }
-      card(path, .028, .018);
+      card(path, .032, .02);
     }
     for (const sgn of [-1, 1]) for (let i = 0; i < 10; i++) {
       const az = sgn * Math.PI * (.3 + rnd() * .1), ph = Math.PI * (.2 + rnd() * .12);
@@ -95,20 +96,20 @@ function buildHair(style, male, color, hr, RX, RY, RZ) {
       card(path, .03, .022);
     }
   } else if (style === 'short' || style === 'bun') {
-    const count = style === 'bun' ? 120 : 260;
+    const count = style === 'bun' ? 120 : 340;
     for (let i = 0; i < count; i++) {
       const az = (rnd() * 2 - 1) * Math.PI, ph = Math.PI * (.03 + rnd() * (Math.abs(az) < Math.PI * .45 ? .32 : Math.abs(az) > Math.PI * .8 ? .56 : .4));
       const p = scalp(az, ph, 1.035), path = [p.clone()];
       const front = Math.cos(az) > .2 && ph < Math.PI * .3;
-      const tgt = front && male ? new THREE.Vector3(0, .5, .35) : new THREE.Vector3(Math.sin(az) * .2, -.4, -1);
-      const len = male ? .05 + rnd() * .05 : .06 + rnd() * .05;
+      const tgt = male ? (front ? new THREE.Vector3((rnd() - .5) * .8, .7, .25) : new THREE.Vector3(Math.sin(az) * .5 + (rnd() - .5) * .6, ph < Math.PI * .25 ? .3 : -.5, -1 + rnd() * .6)) : new THREE.Vector3(Math.sin(az) * .2, -.4, -1);
+      const len = male ? .06 + rnd() * .06 : .06 + rnd() * .05;
       for (let k = 1; k <= 5; k++) {
         const prev = path[k - 1], nrm = prev.clone().normalize();
         const d = tgt.clone().sub(nrm.clone().multiplyScalar(tgt.dot(nrm))).normalize();
-        const q = prev.clone().addScaledVector(d, len / 5).addScaledVector(nrm, front && male ? .004 : .001);
+        const q = prev.clone().addScaledVector(d, len / 5).addScaledVector(nrm, male ? (front ? .006 : .0035) : .001);
         pushOut(q, 1.035 + k * .004); if (face(q)) q.y = Math.max(q.y, RY * .74); path.push(q);
       }
-      card(path, .02, .012);
+      card(path, male ? .024 : .02, male ? .01 : .012);
     }
   }
   if (pos.length) {
@@ -147,30 +148,30 @@ function buildFace(head, a, male, RX, RY, RZ, skinM, skull) {
     return h ? h.point.z : RZ * Math.sqrt(Math.max(0, 1 - (x / RX) ** 2 - (y / RY) ** 2));
   };
   const browM = std(shadeHex(a.hair, male ? .55 : .7), .7), lashM = std(0x1a1412, .5);
-  const lipM = std(male ? 0xb97c72 : 0xc96a72, .45), lipM2 = std(male ? 0xc58a80 : 0xd27a80, .45);
+  const lipM = std(male ? 0xb5837a : 0xc0797a, .45), lipM2 = std(male ? 0xbf8d84 : 0xca8584, .45);
   // eyes
   for (const s of [-1, 1]) {
-    const ex = s * .037, ey = .013, ez = zs(ex, ey) - .0085, rot = s * .3;
-    const eye = add(new THREE.SphereGeometry(.0182, 32, 20), new THREE.MeshStandardMaterial({ map: eyeTexture(a.eyes || '#5a3d2b'), roughness: .15 }), ex, ey, ez, head);
+    const ex = s * .036, ey = .013, ez = zs(ex, ey) - .008, rot = s * .3;
+    const eye = add(new THREE.SphereGeometry(.0172, 32, 20), new THREE.MeshStandardMaterial({ map: eyeTexture(a.eyes || '#5a3d2b'), roughness: .15 }), ex, ey, ez, head);
     eye.rotation.y = rot;
     // upper lid (skin) + lash line
-    const lid = add(new THREE.SphereGeometry(.0191, 24, 12, 0, Math.PI * 2, 0, Math.PI * .33), skinM, ex, ey, ez, head);
+    const lid = add(new THREE.SphereGeometry(.0181, 24, 12, 0, Math.PI * 2, 0, Math.PI * .35), skinM, ex, ey, ez, head);
     lid.rotation.set(.32, rot, 0);
-    const lash = add(new THREE.TorusGeometry(.0188, male ? .0012 : .0019, 6, 24, Math.PI * .9), lashM, ex, ey + .001, ez + .004, head);
+    const lash = add(new THREE.TorusGeometry(.0178, male ? .001 : .0015, 6, 24, Math.PI * .9), lashM, ex, ey + .001, ez + .004, head);
     lash.rotation.set(-.35, rot, Math.PI * .05);
     if (!male) { const wing = add(new THREE.CylinderGeometry(.0006, .0016, .006, 6), lashM, ex + s * .019, ey + .007, ez + .006, head); wing.rotation.z = -s * 1.0; }
-    const low = add(new THREE.SphereGeometry(.0187, 24, 8, 0, Math.PI * 2, Math.PI * .74, Math.PI * .26), skinM, ex, ey, ez, head);
+    const low = add(new THREE.SphereGeometry(.0177, 24, 8, 0, Math.PI * 2, Math.PI * .73, Math.PI * .27), skinM, ex, ey, ez, head);
     low.rotation.set(-.2, rot, 0);
     // eyebrow (curved tube)
     const pts = [[.018, .041], [.037, .05], [.057, .043]].map(([x, y]) => new THREE.Vector3(s * x, y, zs(s * x, y) + .0025));
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, male ? .0034 : .0024, 6, false), browM, 0, 0, 0, head);
     // cheek blush
-    const bl = add(new THREE.PlaneGeometry(.04, .03), new THREE.MeshBasicMaterial({ map: blushTex, transparent: true, depthWrite: false, opacity: male ? .25 : .55 }), s * .054, -.028, zs(s * .054, -.028) + .002, head);
+    const bl = add(new THREE.PlaneGeometry(.04, .03), new THREE.MeshBasicMaterial({ map: blushTex, transparent: true, depthWrite: false, opacity: male ? .12 : .32 }), s * .054, -.028, zs(s * .054, -.028) + .002, head);
     bl.rotation.y = s * .55;
   }
   // nose
-  const bridge = add(new THREE.CapsuleGeometry(.0065, .026, 4, 10), skinM, 0, -.006, zs(0, -.006) - .001, head); bridge.rotation.x = .3;
-  const tip = add(new THREE.SphereGeometry(.0105, 18, 12), skinM, 0, -.023, zs(0, -.023) + .004, head); tip.scale.set(1.1, .9, .9);
+  const bridge = add(new THREE.CapsuleGeometry(.0055, .026, 4, 10), skinM, 0, -.006, zs(0, -.006) - .001, head); bridge.rotation.x = .3;
+  const tip = add(new THREE.SphereGeometry(.0092, 18, 12), skinM, 0, -.023, zs(0, -.023) + .0025, head); tip.scale.set(1.1, .9, .9);
   for (const s of [-1, 1]) { const w = add(new THREE.SphereGeometry(.0068, 12, 8), skinM, s * .0098, -.026, zs(s * .0098, -.026) - .001, head); w.scale.set(1, .8, .8); }
   // lips
   const up = add(new THREE.CapsuleGeometry(.0052, .025, 4, 12), lipM, 0, -.049, zs(0, -.049) + .0015, head); up.rotation.z = Math.PI / 2; up.scale.set(1, 1, .7);
@@ -186,7 +187,7 @@ export function makeAvatar(cfg) {
   const male = a.body === 'm';
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skinM = std(a.skin, .55), topM = std(a.top, .85), botM = std(a.bottom, .85);
-  const sleeveM = male ? std(0xf3f0ea, .85) : topM;
+  const sleeveM = male ? std(0xf3f0ea, .85) : topM; // long sleeves on both looks
   const shoeM = std(male ? 0x3a2a20 : 0xf6f6f4, male ? .45 : .6);
   const cap = (r, len, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), m);
   const limb = (r1, r2, len, m) => {
@@ -197,17 +198,22 @@ export function makeAvatar(cfg) {
   };
   const J = {};
   const prof = male
-    ? [[.001, .88], [.16, .88], [.168, .98], [.158, 1.1], [.18, 1.27], [.188, 1.37], [.165, 1.45], [.095, 1.5], [.001, 1.51]]
-    : [[.001, .88], [.15, .88], [.158, .97], [.124, 1.1], [.148, 1.25], [.152, 1.34], [.14, 1.43], [.085, 1.48], [.001, 1.49]];
-  const torso = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28), topM);
-  torso.scale.z = .7; body.add(torso);
+    ? [[.001, .9], [.158, .9], [.165, 1.0], [.16, 1.12], [.178, 1.26], [.19, 1.35], [.205, 1.41], [.2, 1.45], [.13, 1.49], [.06, 1.515], [.001, 1.52]]
+    : [[.001, .9], [.145, .9], [.15, .98], [.122, 1.1], [.142, 1.24], [.15, 1.31], [.163, 1.38], [.17, 1.425], [.12, 1.465], [.058, 1.495], [.001, 1.5]];
+  const tg = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 36), TP = tg.attributes.position;
+  for (let i = 0; i < TP.count; i++) { const y = TP.getY(i), f = y < 1.28 ? .7 : lerpA(.7, .5, Math.min(1, (y - 1.28) / .2)); TP.setZ(i, TP.getZ(i) * f); }
+  tg.computeVertexNormals();
+  const torso = new THREE.Mesh(tg, topM); body.add(torso);
   if (male) {
-    const shirt = add(new THREE.BoxGeometry(.07, .3, .012), sleeveM, 0, 1.3, .112, body); shirt.rotation.x = -.06;
     const collar = add(new THREE.CylinderGeometry(.075, .085, .06, 16), sleeveM, 0, 1.495, 0, body); collar.scale.z = .85;
-    for (const s of [-1, 1]) add(new THREE.SphereGeometry(.012, 8, 6), std(0x3b2a1e), 0, 1.36 - (s + 1) * .07, .135, body);
+    for (const by of [1.32, 1.22, 1.12, 1.02]) add(new THREE.SphereGeometry(.0085, 8, 6), std(0x2e2018, .4), 0, by, ({1.32: .127, 1.22: .125, 1.12: .116, 1.02: .119})[by], body);
   }
-  const pel = new THREE.Mesh(new THREE.LatheGeometry([[.001, .76], [.12, .77], [.158, .83], male ? [.168, .9] : [.162, .9], [.155, .96], [.001, .97]].map(([r, y]) => new THREE.Vector2(r, y)), 28), botM);
+  const pprof = male
+    ? [[.001, .78], [.09, .785], [.155, .84], [.168, .92], [.163, .97], [.001, .975]]
+    : [[.001, .78], [.09, .785], [.148, .84], [.158, .92], [.151, .985], [.155, 1.005], [.152, 1.025], [.001, 1.03]];
+  const pel = new THREE.Mesh(new THREE.LatheGeometry(pprof.map(([r, y]) => new THREE.Vector2(r, y)), 36), botM);
   pel.scale.z = .72; body.add(pel);
+  if (!male) { const btn = add(new THREE.SphereGeometry(.007, 8, 6), std(0xc9a46a, .3, { metalness: .6 }), 0, 1.005, .11, body); }
   J.legs = [-1, 1].map(s => {
     const hipJ = new THREE.Group(); hipJ.position.set(s * (male ? .092 : .085), .92, 0); body.add(hipJ);
     hipJ.add(limb(male ? .09 : .085, male ? .07 : .064, .42, botM));
@@ -219,14 +225,15 @@ export function makeAvatar(cfg) {
     return { hipJ, knee };
   });
   J.arms = [-1, 1].map(s => {
-    const sh = new THREE.Group(); sh.position.set(s * (male ? .215 : .19), 1.42, 0); sh.rotation.z = s * .1; body.add(sh);
-    add(new THREE.SphereGeometry(male ? .058 : .05, 16, 12), sleeveM, 0, 0, 0, sh);
-    sh.add(limb(male ? .055 : .047, male ? .046 : .039, .29, sleeveM));
+    const sh = new THREE.Group(); sh.position.set(s * (male ? .198 : .168), 1.405, 0); sh.rotation.z = s * .08; body.add(sh);
+    add(new THREE.SphereGeometry(male ? .054 : .046, 18, 14), sleeveM, 0, 0, 0, sh);
+    sh.add(limb(male ? .054 : .046, male ? .043 : .036, .29, sleeveM));
     const el = new THREE.Group(); el.position.y = -.29; sh.add(el);
-    add(new THREE.SphereGeometry(male ? .046 : .039, 14, 10), male ? sleeveM : skinM, 0, 0, 0, el);
-    el.add(limb(male ? .044 : .037, male ? .036 : .03, .25, male ? sleeveM : skinM));
-    const hand = add(new THREE.SphereGeometry(.042, 14, 10), skinM, 0, -.3, .004, el); hand.scale.set(.72, 1.2, .5);
-    const thumb = add(new THREE.CapsuleGeometry(.011, .02, 4, 8), skinM, -s * .022, -.29, .02, el); thumb.rotation.z = s * .5;
+    add(new THREE.SphereGeometry(male ? .043 : .036, 14, 10), sleeveM, 0, 0, 0, el);
+    el.add(limb(male ? .042 : .035, male ? .034 : .028, .235, sleeveM));
+    add(new THREE.CylinderGeometry(male ? .03 : .025, male ? .029 : .024, .03, 12), skinM, 0, -.255, 0, el);
+    const hand = add(new THREE.SphereGeometry(.04, 16, 12), skinM, 0, -.295, .004, el); hand.scale.set(.7, 1.25, .48);
+    const thumb = add(new THREE.CapsuleGeometry(.0105, .022, 4, 8), skinM, -s * .02, -.285, .018, el); thumb.rotation.z = s * .5;
     return { sh, el, s };
   });
   // neck + head

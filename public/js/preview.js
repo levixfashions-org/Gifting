@@ -36,7 +36,7 @@ function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
   if (drag === null) spin += Math.sin(t * .5) * .002;
   for (const a of [left, right]) if (a) { a.rotation.y = spin; pose(a, dt, t); }
-  const tgtY = zoomHead ? 1.64 : 1.0, tgtZ = zoomHead ? 1.25 : 4.2;
+  const tgtY = zoomHead ? 1.64 : .95, tgtZ = zoomHead ? 1.25 : 3.7;
   camera.position.lerp(new THREE.Vector3(0, tgtY + .15, tgtZ), Math.min(1, dt * 5)); camera.lookAt(0, tgtY, 0);
   renderer.render(scene, camera);
 }
