@@ -20,7 +20,7 @@ function mesh(m) {
 function avatar(raw, hasFace, face, def, m) {
   raw = raw && typeof raw === 'object' ? raw : {};
   const c = (v, d) => (HEX.test(v) ? v : d);
-  return { face: hasFace ? face : null, mesh: hasFace ? mesh(m) : null, body: BODIES.includes(raw.body) ? raw.body : def.body, skin: c(raw.skin, def.skin), hair: c(raw.hair, def.hair), style: STYLES.includes(raw.style) ? raw.style : def.style, top: c(raw.top, def.top), bottom: c(raw.bottom, def.bottom) };
+  return { face: hasFace ? face : null, mesh: hasFace ? mesh(m) : null, body: BODIES.includes(raw.body) ? raw.body : def.body, skin: c(raw.skin, def.skin), hair: c(raw.hair, def.hair), style: STYLES.includes(raw.style) ? raw.style : def.style, eyes: c(raw.eyes, def.eyes || '#5a3d2b'), top: c(raw.top, def.top), bottom: c(raw.bottom, def.bottom) };
 }
 const clean = (s, n) => String(s || '').replace(/[<>]/g, '').trim().slice(0, n);
 
@@ -68,8 +68,8 @@ app.post('/api/gifts', limit, upload.fields([{ name: 'photos', maxCount: MAX_PHO
       try { ms = JSON.parse(req.body.meshes || '{}'); } catch (e) {}
       const F = req.files || {};
       return {
-        from: avatar(a.from, !!(F.face_from && F.face_from[0]), 'face_from.jpg', { body: 'm', skin: '#e8b894', hair: '#4a2e1f', style: 'short', top: '#7a5a3c', bottom: '#8b6b4a' }, ms.from),
-        to: avatar(a.to, !!(F.face_to && F.face_to[0]), 'face_to.jpg', { body: 'f', skin: '#f1d0b5', hair: '#e2c27a', style: 'long', top: '#f5f2ee', bottom: '#3d6ea8' }, ms.to)
+        from: avatar(a.from, !!(F.face_from && F.face_from[0]), 'face_from.jpg', { body: 'm', eyes: '#5a3d2b', skin: '#e8b894', hair: '#4a2e1f', style: 'short', top: '#7a5a3c', bottom: '#8b6b4a' }, ms.from),
+        to: avatar(a.to, !!(F.face_to && F.face_to[0]), 'face_to.jpg', { body: 'f', eyes: '#4f7fb0', skin: '#f1d0b5', hair: '#e2c27a', style: 'long', top: '#f5f2ee', bottom: '#3d6ea8' }, ms.to)
       };
     })(),
     photos: pics.map((f, i) => ({ file: f.filename, caption: clean(captions[i], 120) })),

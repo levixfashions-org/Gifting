@@ -40,7 +40,8 @@
       <textarea id="message" maxlength="400" placeholder="Write what you want them to read at the end..."></textarea>
 
       <label style="margin-top:26px">Your avatars</label>
-      <p class="sub" style="margin:0 0 4px">Add a face photo for each person and the avatar in the museum wears that face. Drag the photo so the face fills the circle. Skip it to keep a simple cartoon face.</p>
+      <p class="sub" style="margin:0 0 10px">This is how the two of you will look inside the museum. Drag the preview to turn them around, double-click to look at their faces.</p>
+      <div class="pv"><canvas id="pv"></canvas><span class="pvn l">You</span><span class="pvn r">Them</span></div>
       <div class="avs" id="avs"></div>
 
       <label>Photos</label>
@@ -63,6 +64,8 @@
   <footer>Made with love · Our Museum</footer>
 </div>
 
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three-addons/"}}</script>
+<script type="module" src="/js/preview.js"></script>
 <script src="/vendor/qr/qrcode.js"></script>
 <script>
 const MAX=15, $=id=>document.getElementById(id);
@@ -104,119 +107,37 @@ function render(){
   });
 }
 
-// ---------- 3D face detection (MediaPipe Face Mesh, runs in the browser) ----------
-let fmPromise=null;
-function loadFaceMesh(){
-  if(fmPromise)return fmPromise;
-  fmPromise=new Promise((ok,bad)=>{
-    const sc=document.createElement('script');sc.src='/vendor/facemesh/face_mesh.js';
-    sc.onload=()=>{
-      try{
-        const fm=new FaceMesh({locateFile:f=>'/vendor/facemesh/'+f});
-        fm.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.3,minTrackingConfidence:.3,selfieMode:false});
-        fm.initialize().then(()=>ok(fm),bad);
-      }catch(e){bad(e)}
-    };
-    sc.onerror=bad;document.head.appendChild(sc);
-  });
-  return fmPromise;
-}
-let fmQueue=Promise.resolve();
-function detectFace(canvas){ // returns flat [x,y,z]*468 (x,y in 0..1 of the image) or null
-  const job=fmQueue.then(async()=>{
-    const fm=await loadFaceMesh();
-    return new Promise(async res=>{
-      fm.onResults(r=>{
-        const lm=r.multiFaceLandmarks&&r.multiFaceLandmarks[0];
-        res(lm&&lm.length>=468?lm.slice(0,468).flatMap(p=>[p.x,p.y,p.z]):null);
-      });
-      try{await fm.send({image:canvas})}catch(e){res(null)}
-    });
-  });
-  fmQueue=job.catch(()=>{});return job.catch(()=>null);
-}
-
 // ---------- avatars ----------
-const LOOKS={m:{hair:'#4a2e1f',style:'short',top:'#7a5a3c',bottom:'#8b6b4a'},f:{hair:'#e2c27a',style:'long',top:'#f5f2ee',bottom:'#3d6ea8'}};
+const LOOKS={m:{hair:'#4a2e1f',style:'short',eyes:'#5a3d2b',top:'#7a5a3c',bottom:'#8b6b4a'},f:{hair:'#e2c27a',style:'long',eyes:'#4f7fb0',top:'#f5f2ee',bottom:'#3d6ea8'}};
 const AV={from:{body:'m',skin:'#e8b894',...LOOKS.m},to:{body:'f',skin:'#f1d0b5',...LOOKS.f}};
-const faceBlob={from:null,to:null}, faceMesh={from:null,to:null};
+const SKINS=['#f6dccb','#f1d0b5','#e8b894','#d9a07a','#c68863','#a86a48','#8a5236','#6a3d27'];
+const refresh=()=>window.__avatarPreview&&window.__avatarPreview(AV);
 function buildAvatar(key,title){
   const d=document.createElement('div');d.className='av';
-  d.innerHTML=`<h3 class="serif">${title}</h3><canvas width="240" height="240"></canvas>
-  <input type="range" class="zoom" min="1" max="3" step="0.01" value="1" disabled aria-label="Zoom">
-  <button type="button" class="btn ghost up">Upload face photo</button>
-  <div class="fstat" style="font-size:13px;color:var(--mute);min-height:1.3em;margin-top:8px"></div><input type="file" accept="image/*" hidden>
+  d.innerHTML=`<h3 class="serif">${title}</h3>
   <div class="seg"><button type="button" data-b="f">Girl</button><button type="button" data-b="m">Boy</button></div>
+  <label class="sk">Skin tone</label><div class="skins"></div>
   <div class="opts">
-   <label>Skin <input type="color" data-k="skin"></label>
    <label>Hair <input type="color" data-k="hair"></label>
+   <label>Eyes <input type="color" data-k="eyes"></label>
    <label class="topl">Top <input type="color" data-k="top"></label>
    <label>Pants <input type="color" data-k="bottom"></label>
    <label style="grid-column:1/-1">Hair style <select data-k="style"><option value="short">Short</option><option value="long">Long</option><option value="bun">Bun</option><option value="none">None</option></select></label>
   </div>`;
   $('avs').appendChild(d);
-  const cv=d.querySelector('canvas'),cx=cv.getContext('2d'),zoom=d.querySelector('.zoom'),file=d.querySelector('input[type=file]');
-  const st={img:null,s0:1,z:1,ox:0,oy:0,tk:0};
+  const sk=d.querySelector('.skins');
+  SKINS.forEach(c=>{const b=document.createElement('button');b.type='button';b.style.background=c;b.dataset.c=c;b.setAttribute('aria-label','Skin tone '+c);
+    b.onclick=()=>{AV[key].skin=c;sync();refresh()};sk.appendChild(b)});
   const sync=()=>{d.querySelectorAll('[data-k]').forEach(el=>{el.value=AV[key][el.dataset.k]});
     d.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.b===AV[key].body));
+    sk.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.c===AV[key].skin));
     d.querySelector('.topl').firstChild.textContent=AV[key].body==='m'?'Vest ':'Top '};
-  d.querySelectorAll('[data-k]').forEach(el=>{el.oninput=()=>{AV[key][el.dataset.k]=el.value;if(el.dataset.k==='hair')st.hairSet=true}});
-  d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{AV[key]={...AV[key],body:b.dataset.b,...LOOKS[b.dataset.b]};sync()});
+  d.querySelectorAll('[data-k]').forEach(el=>{el.oninput=()=>{AV[key][el.dataset.k]=el.value;refresh()}});
+  d.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{AV[key]={...AV[key],body:b.dataset.b,...LOOKS[b.dataset.b]};sync();refresh()});
   sync();
-  const R=110; // circle radius on the 240px canvas
-  function draw(ctx,k,off,mask){
-    ctx.save();ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
-    ctx.fillStyle='#1d1620';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
-    if(st.img){const s=st.s0*st.z*k;ctx.drawImage(st.img,(120+st.ox)*k+off-st.img.width*s/2,(120+st.oy)*k+off-st.img.height*s/2,st.img.width*s,st.img.height*s)}
-    ctx.restore();
-    if(mask){cx.save();cx.fillStyle='rgba(15,12,17,.72)';cx.beginPath();cx.rect(0,0,240,240);cx.arc(120,120,R,0,7);cx.fill('evenodd');cx.strokeStyle='#ffffff';cx.lineWidth=2;cx.beginPath();cx.arc(120,120,R,0,7);cx.stroke();cx.restore()}
-  }
-  function paint(){draw(cx,1,0,true);if(!st.img){cx.fillStyle='#a99fae';cx.font='14px system-ui';cx.textAlign='center';cx.fillText('No face photo',120,124)}}
-  function clamp(){const w=st.img.width*st.s0*st.z,h=st.img.height*st.s0*st.z;const mx=Math.max(0,(w-2*R)/2),my=Math.max(0,(h-2*R)/2);st.ox=Math.min(mx,Math.max(-mx,st.ox));st.oy=Math.min(my,Math.max(-my,st.oy))}
-  d.querySelector('.up').onclick=()=>file.click();
-  file.onchange=e=>{
-    const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();
-    im.onload=()=>{st.img=im;st.s0=2*R/Math.min(im.width,im.height);st.z=1;st.ox=st.oy=0;zoom.value=1;zoom.disabled=false;paint();commit();URL.revokeObjectURL(u)};
-    im.onerror=()=>{$('err').textContent='That face photo could not be read.'};im.src=u;file.value='';
-  };
-  zoom.oninput=()=>{st.z=+zoom.value;clamp();paint();commit()};
-  let dr=null;
-  cv.onpointerdown=e=>{if(!st.img)return;dr={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'};
-  cv.onpointermove=e=>{if(!dr)return;const k=240/cv.getBoundingClientRect().width;st.ox+=(e.clientX-dr.x)*k;st.oy+=(e.clientY-dr.y)*k;dr={x:e.clientX,y:e.clientY};clamp();paint()};
-  cv.onpointerup=cv.onpointercancel=()=>{if(dr){dr=null;cv.style.cursor='grab';commit()}};
-  function commit(){ // export the circle area as a 256px square and pick a skin colour from the cheeks
-    const S=512,out=document.createElement('canvas');out.width=out.height=S;
-    const k=S/(2*R),oc=out.getContext('2d',{willReadFrequently:true});
-    draw(oc,k,-(120-R)*k,false);
-    out.toBlob(b=>{faceBlob[key]=b},'image/jpeg',.92);
-    const px=(u,v)=>oc.getImageData(Math.round(u*(S-8)),Math.round(v*(S-8)),8,8).data;
-    let r=0,g=0,b=0,n=0;[[.3,.62],[.7,.62],[.5,.7]].forEach(([u,v])=>{const p=px(u,v);for(let i=0;i<p.length;i+=4){r+=p[i];g+=p[i+1];b+=p[i+2];n++}});
-    const hex='#'+[r,g,b].map(x=>Math.round(x/n).toString(16).padStart(2,'0')).join('');
-    const stat=d.querySelector('.fstat'),tk=++st.tk;
-    faceMesh[key]=null;stat.textContent='Building 3D face…';
-    detectFace(out).then(m=>{
-      if(tk!==st.tk)return;faceMesh[key]=m;
-      if(m){ // match skin and hair colour to the photo
-        const avg=(pts,rad)=>{let r=0,g=0,b=0,c=0;for(const[u,v]of pts){const X=Math.round(u*S),Y=Math.round(v*S);if(X<rad||Y<rad||X>S-rad||Y>S-rad)continue;
-          const p=oc.getImageData(X-rad,Y-rad,rad*2,rad*2).data;for(let i=0;i<p.length;i+=4){r+=p[i];g+=p[i+1];b+=p[i+2];c++}}
-          return c?[r/c,g/c,b/c]:null};
-        const L=i=>[m[i*3],m[i*3+1]], hex=a=>'#'+a.map(x=>Math.round(x).toString(16).padStart(2,'0')).join('');
-        const sk=avg([L(50),L(280),L(101),L(330)],6);
-        if(sk){AV[key].skin=hex(sk);d.querySelector('[data-k=skin]').value=AV[key].skin}
-        const top=L(10),chin=L(152),fh=chin[1]-top[1];
-        const hr=avg([[top[0],top[1]-fh*.1],[top[0]-fh*.18,top[1]-fh*.04],[top[0]+fh*.18,top[1]-fh*.04]],5);
-        if(hr&&sk&&!st.hairSet){const dist=Math.hypot(hr[0]-sk[0],hr[1]-sk[1],hr[2]-sk[2]);
-          if(dist>45){AV[key].hair=hex(hr.map(x=>x*.92));d.querySelector('[data-k=hair]').value=AV[key].hair}}
-      }
-      stat.textContent=m?'3D face ready ✓':'No face found, a flat photo will be used. Try a straight, well-lit photo.';
-      stat.style.color=m?'#7be0a0':'#ffb3b3';
-    });
-    AV[key].skin=hex;d.querySelector('[data-k=skin]').value=hex;
-  }
-  paint();
 }
 buildAvatar('from','You (the giver)');buildAvatar('to','Them (the receiver)');
-
+window.__avAV=AV;
 const drop=$('drop');
 drop.onclick=()=>$('file').click();
 $('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
@@ -255,9 +176,6 @@ $('go').onclick=async()=>{
   fd.append('plaque',$('plaque').value);fd.append('message',$('message').value);
   fd.append('captions',JSON.stringify(items.map(i=>i.caption)));
   fd.append('avatars',JSON.stringify(AV));
-  fd.append('meshes',JSON.stringify(faceMesh));
-  if(faceBlob.from)fd.append('face_from',faceBlob.from,'face_from.jpg');
-  if(faceBlob.to)fd.append('face_to',faceBlob.to,'face_to.jpg');
   items.forEach((it,i)=>fd.append('photos',it.blob,'p'+i+'.jpg'));
   try{
     const r=await fetch('/api/gifts',{method:'POST',body:fd});

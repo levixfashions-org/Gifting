@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeAvatar, pose } from '/js/avatar.js';
 
 const $ = id => document.getElementById(id);
 const gid = location.pathname.split('/').filter(Boolean).pop();
@@ -37,19 +38,13 @@ document.title = `For ${gift.to} · Our Museum`;
 $('iFrom').textContent = gift.from; $('iTo').textContent = gift.to;
 
 const photos = gift.photos;
-let loaded = 0; const total = photos.length + 2;
+let loaded = 0; const total = photos.length;
 const tick = () => { loaded++; $('prog').style.width = Math.min(100, loaded / total * 100) + '%'; };
 await Promise.all(photos.map(p => new Promise(ok => {
   const img = new Image();
   img.onload = img.onerror = () => { p.img = img; p.aspect = (img.width / img.height) || 1; tick(); ok(); };
   img.src = p.src;
 })));
-const faceImgs = { from: null, to: null };
-await Promise.all(['from', 'to'].map(k => new Promise(ok => {
-  const src = gift.avatars && gift.avatars[k] && gift.avatars[k].faceSrc; if (!src) { tick(); return ok(); }
-  const img = new Image(); img.onload = () => { faceImgs[k] = img; tick(); ok(); }; img.onerror = () => { tick(); ok(); }; img.src = src;
-})));
-
 // ======================================================================
 // renderer / scene
 // ======================================================================
@@ -257,279 +252,11 @@ sx.fillStyle = '#000'; sx.fillRect(0, 0, 1280, 720); drawSlide(0, 1); stex.needs
 // ======================================================================
 // avatars
 // ======================================================================
-const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
-function faceMesh3D(m, img, rx, ry, rz) {
-  const N = 468, X = i => m[i * 3], Y = i => m[i * 3 + 1], Z = i => m[i * 3 + 2];
-  let minx = 9, maxx = -9, miny = 9, maxy = -9, zRef = 0;
-  OVAL.forEach(i => { minx = Math.min(minx, X(i)); maxx = Math.max(maxx, X(i)); miny = Math.min(miny, Y(i)); maxy = Math.max(maxy, Y(i)); zRef += Z(i) / OVAL.length; });
-  const Wn = maxx - minx, cx = (minx + maxx) / 2, cy = (miny + maxy) / 2, sc = (1.5 * rx) / Wn;
-  const pos = new Float32Array(N * 3), uv = new Float32Array(N * 2), col = new Float32Array(N * 4), pts = [];
-  const poly = OVAL.map(i => [X(i), Y(i)]);
-  const segDist = (px, py) => { let best = 9; for (let k = 0; k < poly.length; k++) { const [ax, ay] = poly[k], [bx, by] = poly[(k + 1) % poly.length]; const dx = bx - ax, dy = by - ay; const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))); best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy)); } return best; };
-  const inside = (px, py) => { let c = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [ax, ay] = poly[a], [bx, by] = poly[b]; if ((ay > py) !== (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax) c = !c; } return c; };
-  for (let i = 0; i < N; i++) {
-    const wx = (X(i) - cx) * sc, wy = -(Y(i) - cy) * sc;
-    const surf = rz * Math.sqrt(Math.max(.06, 1 - (wx / rx) ** 2 - (wy / ry) ** 2));
-    const relief = -(Z(i) - zRef) * sc * .65;
-    pos.set([wx, wy, surf + relief + .002], i * 3); uv.set([X(i), 1 - Y(i)], i * 2);
-    const a = Math.min(1, segDist(X(i), Y(i)) / (Wn * .11)); col.set([1, 1, 1, a * a * (3 - 2 * a)], i * 4);
-    pts.push([X(i), Y(i)]);
-  }
-  const tri = window.Delaunator.from(pts).triangles, idx = [];
-  for (let t = 0; t < tri.length; t += 3) {
-    const a = tri[t], b = tri[t + 1], c = tri[t + 2];
-    if (!inside((X(a) + X(b) + X(c)) / 3, (Y(a) + Y(b) + Y(c)) / 3)) continue;
-    if (Math.max(Math.hypot(X(a) - X(b), Y(a) - Y(b)), Math.hypot(X(b) - X(c), Y(b) - Y(c)), Math.hypot(X(a) - X(c), Y(a) - Y(c))) > Wn * .4) continue;
-    idx.push(a, b, c);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
-  geo.setIndex(idx); geo.computeVertexNormals();
-  const tex = new THREE.Texture(img); tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const mm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .22, vertexColors: true, transparent: true, roughness: .62, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-  return new THREE.Mesh(geo, mm);
-}
-function headTexture(img, skin) { // flat-photo fallback when no 3D landmarks were found
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
-  const x = c.getContext('2d'); x.fillStyle = skin; x.fillRect(0, 0, 1024, 512);
-  const D = 330, t = document.createElement('canvas'); t.width = t.height = D;
-  const tx = t.getContext('2d'); tx.drawImage(img, 0, 0, D, D); tx.globalCompositeOperation = 'destination-in';
-  const g = tx.createRadialGradient(D / 2, D / 2, D * .30, D / 2, D / 2, D / 2); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  tx.fillStyle = g; tx.fillRect(0, 0, D, D); x.drawImage(t, 256 - D / 2, 262 - D / 2);
-  return canvasTex(c);
-}
-
-// ======================================================================
-// hair (strand cards)
-// ======================================================================
-function strandTexture(opaque) {
-  const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-  if (opaque) { x.fillStyle = '#8a8a8a'; x.fillRect(0, 0, W, H); }
-  let seed = opaque ? 7 : 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < (opaque ? 520 : 260); i++) {
-    const x0 = rnd() * W, len = opaque ? H : H * (.55 + rnd() * .45), w = .7 + rnd() * 2.2, b = 120 + rnd() * 135, wav = rnd() * 6;
-    const g = x.createLinearGradient(0, 0, 0, len);
-    const a0 = opaque ? .9 : .95;
-    g.addColorStop(0, `rgba(${b},${b},${b},${a0})`); g.addColorStop(.75, `rgba(${b},${b},${b},${a0})`); g.addColorStop(1, `rgba(${b},${b},${b},${opaque ? a0 : 0})`);
-    x.strokeStyle = g; x.lineWidth = w; x.beginPath(); x.moveTo(x0, 0);
-    for (let y = 0; y <= len; y += 16) x.lineTo(x0 + Math.sin(y / 60 + i) * wav, y);
-    x.stroke();
-  }
-  // soft highlight band (anisotropic sheen look)
-  const hg = x.createLinearGradient(0, 0, 0, H); hg.addColorStop(.12, 'rgba(255,255,255,0)'); hg.addColorStop(.22, 'rgba(255,255,255,.18)'); hg.addColorStop(.32, 'rgba(255,255,255,0)');
-  x.globalCompositeOperation = 'source-atop'; x.fillStyle = hg; x.fillRect(0, 0, W, H);
-  const t = canvasTex(c); t.wrapS = THREE.RepeatWrapping; return t;
-}
-let STRAND_TEX, SHELL_TEX;
-function buildHair(style, male, color, hasFace, hr, RX, RY, RZ) {
-  STRAND_TEX = STRAND_TEX || strandTexture(false); SHELL_TEX = SHELL_TEX || strandTexture(true);
-  const g = new THREE.Group(), col = new THREE.Color(color);
-  const shellM = new THREE.MeshStandardMaterial({ color: col, map: SHELL_TEX, roughness: .5 });
-  const cardM = new THREE.MeshStandardMaterial({ color: col, map: STRAND_TEX, alphaTest: .32, side: THREE.DoubleSide, roughness: .5 });
-  // base shell (scalp coverage), stops at the hairline so the face stays visible
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.045, 40, 28, 0, Math.PI * 2, 0, Math.PI * (hasFace ? .37 : .44)), shellM);
-  shell.scale.set(.93, 1.12, 1.02); shell.position.set(0, .004, -.01); shell.rotation.x = hasFace ? -.34 : -.22; g.add(shell);
-  const back = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.04, 36, 24, Math.PI * .5 + .82, Math.PI * 2 - 1.64, Math.PI * .08, Math.PI * (style === 'long' ? .64 : .42)), shellM);
-  back.scale.set(.93, 1.12, 1.02); back.position.z = -.006; if (style !== 'long') { back.rotation.x = -.38; back.position.y = -.012; } g.add(back);
-  if (style === 'bun') { const bun = new THREE.Mesh(new THREE.SphereGeometry(hr * .46, 24, 16), shellM); bun.position.set(0, hr * 1.02, -hr * .58); g.add(bun); }
-
-  let seed = male ? 11 : 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const pos = [], uv = [], idx = [];
-  const E = (p, k) => (p.x / (RX * k)) ** 2 + (p.y / (RY * k)) ** 2 + (p.z / (RZ * k)) ** 2;
-  const pushOut = (p, k) => { const e = E(p, k); if (e < 1) p.multiplyScalar(1 / Math.sqrt(e)); };
-  const face = p => hasFace && p.z > RZ * .2 && p.y < RY * .72 && p.y > -RY * 1.1 && Math.abs(p.x) < RX * .88;
-  function card(path, w0, w1) {
-    const base = pos.length / 3, n = path.length;
-    for (let i = 0; i < n; i++) {
-      const p = path[i], t = path[Math.min(n - 1, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize();
-      const out = new THREE.Vector3(p.x, p.y * .3, p.z).normalize();
-      const side = new THREE.Vector3().crossVectors(t, out).normalize(), w = w0 + (w1 - w0) * (i / (n - 1));
-      pos.push(p.x - side.x * w, p.y - side.y * w, p.z - side.z * w, p.x + side.x * w, p.y + side.y * w, p.z + side.z * w);
-      const u0 = rnd() * .0; uv.push(0, 1 - i / (n - 1), 1, 1 - i / (n - 1));
-      if (i < n - 1) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
-  }
-  const scalp = (az, ph, k = 1.03) => new THREE.Vector3(Math.sin(ph) * Math.sin(az) * RX * k, Math.cos(ph) * RY * k, Math.sin(ph) * Math.cos(az) * RZ * k);
-  if (style === 'long') {
-    // long hair falling down the back and framing the face
-    for (let i = 0; i < 150; i++) {
-      const az = Math.PI * (.32 + rnd() * 1.36), ph = Math.PI * (.08 + rnd() * .38);
-      const p = scalp(az, ph); const path = [p.clone()], len = .3 + rnd() * .16, segs = 10;
-      let dir = p.clone().normalize().multiplyScalar(.3).add(new THREE.Vector3(0, -.7, 0)).normalize();
-      for (let k = 0; k < segs; k++) {
-        dir.lerp(new THREE.Vector3(p.x * .25, -1, Math.min(0, p.z) * .3).normalize(), .4).normalize();
-        const q = path[path.length - 1].clone().addScaledVector(dir, len / segs);
-        pushOut(q, 1.07);
-        if (q.y < -RY * .55) { // settle smoothly onto the upper back
-          const t = Math.min(1, (-RY * .55 - q.y) / (RY * .7));
-          q.z = Math.min(q.z, lerpA(q.z, -.1, t)); q.x = lerpA(q.x, Math.max(-.15, Math.min(.15, q.x)), t);
-        }
-        if (face(q)) q.x = Math.sign(q.x || 1) * RX * .9;
-        path.push(q);
-      }
-      card(path, .028, .018);
-    }
-    // side strands framing the face
-    for (const sgn of [-1, 1]) for (let i = 0; i < 10; i++) {
-      const az = sgn * Math.PI * (.3 + rnd() * .1), ph = Math.PI * (.2 + rnd() * .12);
-      const p = scalp(az, ph); const path = [p.clone()], len = .26 + rnd() * .06;
-      for (let k = 1; k <= 9; k++) {
-        const q = path[k - 1].clone().add(new THREE.Vector3(sgn * .006, -len / 9, -.002));
-        pushOut(q, 1.08); if (face(q)) q.x = sgn * RX * .92; if (q.y < -RY * 1.1) q.z = Math.min(q.z, -.02); path.push(q);
-      }
-      card(path, .022, .012);
-    }
-    // top layer with a soft side part
-    for (let i = 0; i < 40; i++) {
-      const az = Math.PI * (-.25 + rnd() * .5), ph = .05 + rnd() * .2, p = scalp(az + Math.PI, ph * .5, 1.05);
-      const path = [scalp(0.15, ph * .3, 1.05)];
-      const tgtAz = (rnd() < .5 ? -1 : 1) * Math.PI * (.35 + rnd() * .3);
-      for (let k = 1; k <= 8; k++) { const f = k / 8; path.push(scalp(.15 + (tgtAz - .15) * f, ph * .3 + f * Math.PI * .42, 1.06 + f * .02)); }
-      card(path, .03, .022);
-    }
-  } else if (style === 'short' || style === 'bun') {
-    // short textured layers that sweep back and up at the front
-    const count = style === 'bun' ? 120 : 260;
-    for (let i = 0; i < count; i++) {
-      const az = (rnd() * 2 - 1) * Math.PI, ph = Math.PI * (.03 + rnd() * (Math.abs(az) < Math.PI * .45 ? .32 : Math.abs(az) > Math.PI * .8 ? .56 : .4));
-      const p = scalp(az, ph, 1.035), path = [p.clone()];
-      const front = Math.cos(az) > .2 && ph < Math.PI * .3;
-      const tgt = front && male ? new THREE.Vector3(0, .5, .35) : new THREE.Vector3(Math.sin(az) * .2, -.4, -1);
-      const len = male ? .05 + rnd() * .05 : .06 + rnd() * .05;
-      for (let k = 1; k <= 5; k++) {
-        const prev = path[k - 1], nrm = prev.clone().normalize();
-        const d = tgt.clone().sub(nrm.clone().multiplyScalar(tgt.dot(nrm))).normalize();
-        const q = prev.clone().addScaledVector(d, len / 5).addScaledVector(nrm, front && male ? .004 : .001);
-        pushOut(q, 1.035 + k * .004); if (face(q)) q.y = Math.max(q.y, RY * .74); path.push(q);
-      }
-      card(path, .02, .012);
-    }
-  }
-  if (pos.length) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, cardM));
-  }
-  return g;
-}
-
-const shadowTex = radialTex('rgba(40,30,20,.45)', 'rgba(40,30,20,0)');
-
-function makeAvatar(a, faceImg) {
-  const male = a.body === 'm';
-  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const skinM = std(a.skin, .7), topM = std(a.top, .85), botM = std(a.bottom, .85);
-  const sleeveM = male ? std(0xf3f0ea, .85) : topM;
-  const shoeM = std(male ? 0x3a2a20 : 0xf6f6f4, male ? .45 : .6), hairM = std(a.hair, .65);
-  const cap = (r, len, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), m);
-  const limb = (r1, r2, len, m) => { // tapered limb hanging down from y=0 to y=-len, rounded ends
-    const out = [];
-    for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; out.push(new THREE.Vector2(r2 * Math.sin(a) + .0005, -len - r2 * .6 * Math.cos(a))); }
-    for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; out.push(new THREE.Vector2(r1 * Math.cos(a) + .0005, r1 * .6 * Math.sin(a))); }
-    return new THREE.Mesh(new THREE.LatheGeometry(out, 18), m);
-  };
-  const J = {};
-  // torso (lathe, flattened front-to-back)
-  const prof = male
-    ? [[.001, .88], [.16, .88], [.168, .98], [.158, 1.1], [.18, 1.27], [.188, 1.37], [.165, 1.45], [.095, 1.5], [.001, 1.51]]
-    : [[.001, .88], [.15, .88], [.158, .97], [.124, 1.1], [.148, 1.25], [.152, 1.34], [.14, 1.43], [.085, 1.48], [.001, 1.49]];
-  const torso = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28), topM);
-  torso.scale.z = .7; body.add(torso);
-  if (male) { // open vest showing the shirt
-    const shirt = add(new THREE.BoxGeometry(.07, .3, .012), sleeveM, 0, 1.3, .112, body); shirt.rotation.x = -.06;
-    const collar = add(new THREE.CylinderGeometry(.075, .085, .06, 16), sleeveM, 0, 1.495, 0, body); collar.scale.z = .85;
-    for (const s of [-1, 1]) { const b = add(new THREE.SphereGeometry(.012, 8, 6), std(0x3b2a1e), 0, 1.36 - (s + 1) * .07, .135, body); }
-  }
-  const pel = new THREE.Mesh(new THREE.LatheGeometry([[.001, .76], [.12, .77], [.158, .83], male ? [.168, .9] : [.162, .9], [.155, .96], [.001, .97]].map(([r, y]) => new THREE.Vector2(r, y)), 28), botM);
-  pel.scale.z = .72; body.add(pel);
-  // legs
-  J.legs = [-1, 1].map(s => {
-    const hipJ = new THREE.Group(); hipJ.position.set(s * (male ? .092 : .085), .92, 0); body.add(hipJ);
-    hipJ.add(limb(male ? .09 : .085, male ? .07 : .064, .42, botM));
-    const knee = new THREE.Group(); knee.position.y = -.42; hipJ.add(knee);
-    add(new THREE.SphereGeometry(male ? .07 : .064, 16, 12), botM, 0, 0, 0, knee);
-    knee.add(limb(male ? .066 : .06, male ? .05 : .045, .4, botM));
-    const shoe = cap(.046, .13, shoeM); shoe.rotation.x = Math.PI / 2; shoe.scale.set(1, 1, .78); shoe.position.set(0, -.44, .04); knee.add(shoe);
-    if (!male) { add(new THREE.BoxGeometry(.1, .018, .24), std(0xdedbd6), 0, -.474, .04, knee); }
-    return { hipJ, knee };
-  });
-  // arms
-  J.arms = [-1, 1].map(s => {
-    const sh = new THREE.Group(); sh.position.set(s * (male ? .215 : .19), 1.42, 0); sh.rotation.z = s * .1; body.add(sh);
-    add(new THREE.SphereGeometry(male ? .058 : .05, 16, 12), sleeveM, 0, 0, 0, sh);
-    sh.add(limb(male ? .055 : .047, male ? .046 : .039, .29, sleeveM));
-    const el = new THREE.Group(); el.position.y = -.29; sh.add(el);
-    add(new THREE.SphereGeometry(male ? .046 : .039, 14, 10), male ? sleeveM : skinM, 0, 0, 0, el);
-    el.add(limb(male ? .044 : .037, male ? .036 : .03, .25, male ? sleeveM : skinM));
-    const hand = add(new THREE.SphereGeometry(.042, 14, 10), skinM, 0, -.3, .004, el); hand.scale.set(.72, 1.2, .5);
-    return { sh, el, s };
-  });
-  // neck + head
-  add(new THREE.CylinderGeometry(.046, .052, .12, 14), skinM, 0, 1.53, .005, body);
-  const head = new THREE.Group(); head.position.set(0, 1.665, .012); body.add(head); J.head = head;
-  const hr = .118, RX = hr * .9, RY = hr * 1.1, RZ = hr * .98;
-  const hasMesh = !!(faceImg && a.mesh && window.Delaunator);
-  const skull = add(new THREE.SphereGeometry(hr, 40, 30), faceImg && !hasMesh ? new THREE.MeshStandardMaterial({ map: headTexture(faceImg, a.skin), roughness: .75 }) : skinM, 0, 0, 0, head);
-  skull.scale.set(.9, 1.1, .98);
-  if (hasMesh) head.add(faceMesh3D(a.mesh, faceImg, RX, RY, RZ));
-  for (const s of [-1, 1]) {
-    const e = add(new THREE.SphereGeometry(.026, 14, 10), skinM, s * RX * .97, -.008, -.008, head); e.scale.set(.42, 1.08, .78); e.rotation.y = s * .35;
-    const lobe = add(new THREE.SphereGeometry(.011, 10, 8), skinM, s * RX * .99, -.034, -.002, head); lobe.scale.set(.6, 1, .8);
-  }
-  if (!faceImg) { // friendly cartoon face
-    for (const s of [-1, 1]) {
-      const w = add(new THREE.SphereGeometry(.018, 12, 10), std(0xffffff, .3), s * .036, .012, RZ * .9, head); w.scale.z = .5;
-      add(new THREE.SphereGeometry(.0105, 10, 8), std(0x2a1d16, .2), s * .036, .011, RZ * .9 + .009, head);
-      const br = add(new THREE.BoxGeometry(.034, .006, .008), hairM, s * .037, .042, RZ * .92, head); br.rotation.z = -s * .12;
-    }
-    const nose = add(new THREE.SphereGeometry(.012, 10, 8), std(a.skin, .7), 0, -.012, RZ + .006, head); nose.scale.set(.8, 1, .9);
-    const mouth = add(new THREE.TorusGeometry(.022, .0045, 6, 16, Math.PI), std(0xb5525a, .5), 0, -.04, RZ * .93, head); mouth.rotation.z = Math.PI;
-    for (const s of [-1, 1]) { const ch = add(new THREE.CircleGeometry(.017, 16), new THREE.MeshBasicMaterial({ color: 0xff8a8a, transparent: true, opacity: .25, depthWrite: false }), s * .06, -.022, RZ * .83, head); ch.rotation.y = s * .5; }
-  }
-  // hair: textured base shell + hundreds of strand cards
-  if (a.style !== 'none') head.add(buildHair(a.style, male, a.hair, !!faceImg, hr, RX, RY, RZ));
-  // soft contact shadow
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(.9, .9), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = .013; scene.add(sh);
-  root.userData = { J, body, shadow: sh, walk: 0, speed: 0, state: 'idle', danceT: 0 };
-  return root;
-}
 const avA = gift.avatars || {};
-const meCfg = { body: 'f', skin: '#f1d0b5', hair: '#e2c27a', style: 'long', top: '#f5f2ee', bottom: '#3d6ea8', ...(avA.to || {}) };
-const buCfg = { body: 'm', skin: '#e8b894', hair: '#4a2e1f', style: 'short', top: '#7a5a3c', bottom: '#8b6b4a', ...(avA.from || {}) };
-const me = makeAvatar(meCfg, faceImgs.to), buddy = makeAvatar(buCfg, faceImgs.from);
-scene.add(me, buddy);
+const me = makeAvatar({ body: 'f', ...(avA.to || {}) }), buddy = makeAvatar({ body: 'm', ...(avA.from || {}) });
+scene.add(me, buddy, me.userData.shadow, buddy.userData.shadow);
 me.position.set(-.7, 0, 3.3); buddy.position.set(.8, 0, 3.4);
 me.rotation.y = Math.PI; buddy.rotation.y = Math.PI;
-
-// pose blending -------------------------------------------------------
-function pose(av, dt, t) {
-  const u = av.userData, J = u.J, k = Math.min(1, dt * 10);
-  let tgt; // target joint values
-  const st = u.state;
-  if (st === 'sit') {
-    tgt = { hip: [-1.5, -1.5], knee: [1.5, 1.5], sh: [-.45, -.45], shz: 0, el: [-.85, -.85], y: -.385, bodyRZ: 0, bodyRX: 0, headRX: -.05 };
-  } else if (st === 'dance') {
-    const d = u.danceT * 5.2, b = Math.sin(d);
-    tgt = { hip: [-.25 * Math.max(0, b), -.25 * Math.max(0, -b)], knee: [.4 * Math.max(0, b), .4 * Math.max(0, -b)],
-      sh: [-.3 + .25 * Math.sin(d * .5), -.3 - .25 * Math.sin(d * .5)], shz: 1.05 + .35 * Math.sin(d), el: [-1.1, -1.1],
-      y: -Math.abs(Math.sin(d)) * .05, bodyRZ: Math.sin(d * .5) * .12, bodyRX: 0, headRX: Math.sin(d) * .08 };
-  } else {
-    const w = u.walk, sp = u.speed;
-    tgt = { hip: [-Math.sin(w) * .55 * sp, Math.sin(w) * .55 * sp], knee: [(.15 + .55 * Math.max(0, Math.sin(w + 1.6))) * sp, (.15 + .55 * Math.max(0, -Math.sin(w + 1.6))) * sp],
-      sh: [Math.sin(w) * .45 * sp, -Math.sin(w) * .45 * sp], shz: 0, el: [-.25 - .2 * sp, -.25 - .2 * sp],
-      y: Math.abs(Math.sin(w)) * .035 * sp, bodyRZ: 0, bodyRX: .05 * sp, headRX: 0 };
-    tgt.sh[0] += Math.sin(t * 1.6) * .03 * (1 - sp); tgt.sh[1] -= Math.sin(t * 1.6) * .03 * (1 - sp);
-  }
-  J.legs.forEach((l, i) => { l.hipJ.rotation.x = lerpA(l.hipJ.rotation.x, tgt.hip[i], k); l.knee.rotation.x = lerpA(l.knee.rotation.x, tgt.knee[i], k); });
-  J.arms.forEach((a, i) => { a.sh.rotation.x = lerpA(a.sh.rotation.x, tgt.sh[i], k); a.sh.rotation.z = lerpA(a.sh.rotation.z, a.s * (.1 + tgt.shz), k); a.el.rotation.x = lerpA(a.el.rotation.x, tgt.el[i], k); });
-  u.body.position.y = lerpA(u.body.position.y, tgt.y, k);
-  u.body.rotation.z = lerpA(u.body.rotation.z, tgt.bodyRZ, k); u.body.rotation.x = lerpA(u.body.rotation.x, tgt.bodyRX, k);
-  J.head.rotation.x = lerpA(J.head.rotation.x, tgt.headRX, k);
-  const breathe = 1 + Math.sin(t * 2.2) * .008; u.body.scale.set(1, breathe, 1);
-  u.shadow.position.x = av.position.x; u.shadow.position.z = av.position.z;
-  u.shadow.scale.setScalar(st === 'sit' ? 1.3 : 1);
-}
 
 // ======================================================================
 // HTML overlays: name tags + speech bubbles
