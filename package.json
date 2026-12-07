@@ -1,0 +1,17 @@
+{
+  "name": "our-museum",
+  "version": "1.0.0",
+  "description": "Gift a 3D photo museum to someone you love. Scan the QR, walk in, see the photos.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@mediapipe/face_mesh": "^0.4.1633559619",
+    "delaunator": "^5.0.1",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "qrcode-generator": "^1.4.4",
+    "three": "^0.160.0"
+  }
+}

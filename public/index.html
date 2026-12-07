@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Our Museum – gift your memories as a 3D museum</title>
+<meta name="description" content="Turn your photos into a walkable 3D museum. Share it with one scan of a heart QR code.">
+<link rel="stylesheet" href="/css/style.css">
+</head><body>
+<div class="wrap">
+  <nav><a class="logo" href="/">Our <span>Museum</span></a><a class="btn ghost" href="#create">Create a gift</a></nav>
+
+  <section class="hero">
+    <div>
+      <h1>A gift they can <em>walk into</em>.</h1>
+      <p>Upload your favourite photos. We turn them into a private 3D museum, and your person steps inside after scanning one heart-shaped QR code.</p>
+      <a class="btn" href="#create">Build our museum</a>
+    </div>
+    <div class="mock">
+      <svg class="heart" viewBox="0 0 100 90"><path d="M50 86C20 62 4 46 4 28 4 14 15 5 28 5c9 0 17 5 22 13C55 10 63 5 72 5c13 0 24 9 24 23 0 18-16 34-46 58z" fill="none" stroke="#e8557a" stroke-width="3"/><g fill="#e8557a" opacity=".85"><rect x="30" y="26" width="8" height="8"/><rect x="46" y="26" width="8" height="8"/><rect x="62" y="26" width="8" height="8"/><rect x="38" y="42" width="8" height="8"/><rect x="54" y="42" width="8" height="8"/><rect x="46" y="58" width="8" height="8"/><rect x="30" y="42" width="4" height="4"/><rect x="66" y="42" width="4" height="4"/></g></svg>
+      <small>Scan · Step inside</small>
+    </div>
+  </section>
+
+  <section class="steps">
+    <div class="step"><b>1</b><h3>Upload photos</h3><p>Add up to 15 pictures and a short caption for each.</p></div>
+    <div class="step"><b>2</b><h3>Get your QR</h3><p>We make a private link and a heart QR code you can print or send.</p></div>
+    <div class="step"><b>3</b><h3>They walk in</h3><p>One scan opens a 3D gallery of your memories, ending in a cinema room with your message.</p></div>
+  </section>
+
+  <section class="card" id="create">
+    <div id="formView">
+      <h2>Create your museum</h2>
+      <p class="sub">Takes about two minutes. Anyone with the link can view it, so only share it with the person it is for.</p>
+      <div class="row">
+        <div><label for="from">From (your name)</label><input type="text" id="from" maxlength="30" placeholder="Ethan"></div>
+        <div><label for="to">To (their name)</label><input type="text" id="to" maxlength="30" placeholder="Olivia"></div>
+      </div>
+      <label for="plaque">Plaque text (optional)</label>
+      <input type="text" id="plaque" maxlength="60" placeholder="A collection of us, 2024 to forever">
+      <label for="message">Final message, shown in the cinema room</label>
+      <textarea id="message" maxlength="400" placeholder="Write what you want them to read at the end..."></textarea>
+
+      <label style="margin-top:26px">Your avatars</label>
+      <p class="sub" style="margin:0 0 4px">Add a face photo for each person and the avatar in the museum wears that face. Drag the photo so the face fills the circle. Skip it to keep a simple cartoon face.</p>
+      <div class="avs" id="avs"></div>
+
+      <label>Photos</label>
+      <div class="drop" id="drop">Tap or drop photos here<br><small>JPG, PNG or WebP, up to 15</small></div>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="err" id="err"></div>
+      <button class="btn" id="go" style="margin-top:14px">Create my museum</button>
+    </div>
+
+    <div class="result" id="result">
+      <h2>Your museum is ready</h2>
+      <p class="sub">Scan to test it, then send or print this QR for them.</p>
+      <div class="qrbox"><canvas id="qr" width="480" height="480"></canvas></div>
+      <div class="link"><input type="text" id="url" readonly><button class="btn" id="copy">Copy</button></div>
+      <a class="btn ghost" id="open" target="_blank">Open the museum</a>
+      <a class="btn ghost" id="dl" download="our-museum-qr.png">Download QR</a>
+    </div>
+  </section>
+  <footer>Made with love · Our Museum</footer>
+</div>
+
+<script src="/vendor/qr/qrcode.js"></script>
+<script>
+const MAX=15, $=id=>document.getElementById(id);
+let items=[]; // {blob,url,caption}
+
+function resize(file){
+  return new Promise((ok,bad)=>{
+    const img=new Image(), u=URL.createObjectURL(file);
+    img.onload=()=>{
+      const s=Math.min(1,1600/Math.max(img.width,img.height));
+      const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      c.toBlob(b=>{URL.revokeObjectURL(u);b?ok(b):bad()},'image/jpeg',.85);
+    };
+    img.onerror=()=>{URL.revokeObjectURL(u);bad()};
+    img.src=u;
+  });
+}
+async function addFiles(list){
+  $('err').textContent='';
+  for(const f of list){
+    if(items.length>=MAX){$('err').textContent='Maximum '+MAX+' photos.';break}
+    if(!f.type.startsWith('image/'))continue;
+    try{const b=await resize(f);items.push({blob:b,url:URL.createObjectURL(b),caption:''});}
+    catch(e){$('err').textContent='One photo could not be read (HEIC photos are not supported yet).'}
+  }
+  render();
+}
+function render(){
+  const t=$('thumbs');t.innerHTML='';
+  items.forEach((it,i)=>{
+    const d=document.createElement('div');d.className='th';
+    d.innerHTML='<img alt=""><button type="button" aria-label="Remove">×</button><input type="text" maxlength="120" placeholder="Caption">';
+    d.querySelector('img').src=it.url;
+    d.querySelector('input').value=it.caption;
+    d.querySelector('input').oninput=e=>it.caption=e.target.value;
+    d.querySelector('button').onclick=()=>{URL.revokeObjectURL(it.url);items.splice(i,1);render()};
+    t.appendChild(d);
+  });
+}
+
+// ---------- 3D face detection (MediaPipe Face Mesh, runs in the browser) ----------
+let fmPromise=null;
+function loadFaceMesh(){
+  if(fmPromise)return fmPromise;
+  fmPromise=new Promise((ok,bad)=>{
+    const sc=document.createElement('script');sc.src='/vendor/facemesh/face_mesh.js';
+    sc.onload=()=>{
+      try{
+        const fm=new FaceMesh({locateFile:f=>'/vendor/facemesh/'+f});
+        fm.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.3,minTrackingConfidence:.3,selfieMode:false});
+        fm.initialize().then(()=>ok(fm),bad);
+      }catch(e){bad(e)}
+    };
+    sc.onerror=bad;document.head.appendChild(sc);
+  });
+  return fmPromise;
+}
+let fmQueue=Promise.resolve();
+function detectFace(canvas){ // returns flat [x,y,z]*468 (x,y in 0..1 of the image) or null
+  const job=fmQueue.then(async()=>{
+    const fm=await loadFaceMesh();
+    return new Promise(async res=>{
+      fm.onResults(r=>{
+        const lm=r.multiFaceLandmarks&&r.multiFaceLandmarks[0];
+        res(lm&&lm.length>=468?lm.slice(0,468).flatMap(p=>[p.x,p.y,p.z]):null);
+      });
+      try{await fm.send({image:canvas})}catch(e){res(null)}
+    });
+  });
+  fmQueue=job.catch(()=>{});return job.catch(()=>null);
+}
+
+// ---------- avatars ----------
+const AV={from:{skin:'#f0c8a6',hair:'#3b2418',style:'short',top:'#2b3a55',bottom:'#6b5a45'},
+          to:{skin:'#f3d2b4',hair:'#d9a441',style:'long',top:'#f4f0ea',bottom:'#3f6fb0'}};
+const faceBlob={from:null,to:null}, faceMesh={from:null,to:null};
+function buildAvatar(key,title){
+  const d=document.createElement('div');d.className='av';
+  d.innerHTML=`<h3 class="serif">${title}</h3><canvas width="240" height="240"></canvas>
+  <input type="range" class="zoom" min="1" max="3" step="0.01" value="1" disabled aria-label="Zoom">
+  <button type="button" class="btn ghost up">Upload face photo</button>
+  <div class="fstat" style="font-size:13px;color:var(--mute);min-height:1.3em;margin-top:8px"></div><input type="file" accept="image/*" hidden>
+  <div class="opts">
+   <label>Skin <input type="color" data-k="skin"></label>
+   <label>Hair <input type="color" data-k="hair"></label>
+   <label>Top <input type="color" data-k="top"></label>
+   <label>Pants <input type="color" data-k="bottom"></label>
+   <label style="grid-column:1/-1">Hair style <select data-k="style"><option value="short">Short</option><option value="long">Long</option><option value="bun">Bun</option><option value="none">None</option></select></label>
+  </div>`;
+  $('avs').appendChild(d);
+  const cv=d.querySelector('canvas'),cx=cv.getContext('2d'),zoom=d.querySelector('.zoom'),file=d.querySelector('input[type=file]');
+  const st={img:null,s0:1,z:1,ox:0,oy:0,tk:0};
+  d.querySelectorAll('[data-k]').forEach(el=>{el.value=AV[key][el.dataset.k];el.oninput=()=>{AV[key][el.dataset.k]=el.value}});
+  const R=110; // circle radius on the 240px canvas
+  function draw(ctx,k,off,mask){
+    ctx.save();ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    ctx.fillStyle='#1d1620';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+    if(st.img){const s=st.s0*st.z*k;ctx.drawImage(st.img,(120+st.ox)*k+off-st.img.width*s/2,(120+st.oy)*k+off-st.img.height*s/2,st.img.width*s,st.img.height*s)}
+    ctx.restore();
+    if(mask){cx.save();cx.fillStyle='rgba(15,12,17,.72)';cx.beginPath();cx.rect(0,0,240,240);cx.arc(120,120,R,0,7);cx.fill('evenodd');cx.strokeStyle='#e8557a';cx.lineWidth=2;cx.beginPath();cx.arc(120,120,R,0,7);cx.stroke();cx.restore()}
+  }
+  function paint(){draw(cx,1,0,true);if(!st.img){cx.fillStyle='#a99fae';cx.font='14px system-ui';cx.textAlign='center';cx.fillText('No face photo',120,124)}}
+  function clamp(){const w=st.img.width*st.s0*st.z,h=st.img.height*st.s0*st.z;const mx=Math.max(0,(w-2*R)/2),my=Math.max(0,(h-2*R)/2);st.ox=Math.min(mx,Math.max(-mx,st.ox));st.oy=Math.min(my,Math.max(-my,st.oy))}
+  d.querySelector('.up').onclick=()=>file.click();
+  file.onchange=e=>{
+    const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+    im.onload=()=>{st.img=im;st.s0=2*R/Math.min(im.width,im.height);st.z=1;st.ox=st.oy=0;zoom.value=1;zoom.disabled=false;paint();commit();URL.revokeObjectURL(u)};
+    im.onerror=()=>{$('err').textContent='That face photo could not be read.'};im.src=u;file.value='';
+  };
+  zoom.oninput=()=>{st.z=+zoom.value;clamp();paint();commit()};
+  let dr=null;
+  cv.onpointerdown=e=>{if(!st.img)return;dr={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'};
+  cv.onpointermove=e=>{if(!dr)return;const k=240/cv.getBoundingClientRect().width;st.ox+=(e.clientX-dr.x)*k;st.oy+=(e.clientY-dr.y)*k;dr={x:e.clientX,y:e.clientY};clamp();paint()};
+  cv.onpointerup=cv.onpointercancel=()=>{if(dr){dr=null;cv.style.cursor='grab';commit()}};
+  function commit(){ // export the circle area as a 256px square and pick a skin colour from the cheeks
+    const S=512,out=document.createElement('canvas');out.width=out.height=S;
+    const k=S/(2*R),oc=out.getContext('2d',{willReadFrequently:true});
+    draw(oc,k,-(120-R)*k,false);
+    out.toBlob(b=>{faceBlob[key]=b},'image/jpeg',.92);
+    const px=(u,v)=>oc.getImageData(Math.round(u*(S-8)),Math.round(v*(S-8)),8,8).data;
+    let r=0,g=0,b=0,n=0;[[.3,.62],[.7,.62],[.5,.7]].forEach(([u,v])=>{const p=px(u,v);for(let i=0;i<p.length;i+=4){r+=p[i];g+=p[i+1];b+=p[i+2];n++}});
+    const hex='#'+[r,g,b].map(x=>Math.round(x/n).toString(16).padStart(2,'0')).join('');
+    const stat=d.querySelector('.fstat'),tk=++st.tk;
+    faceMesh[key]=null;stat.textContent='Building 3D face…';
+    detectFace(out).then(m=>{
+      if(tk!==st.tk)return;faceMesh[key]=m;
+      stat.textContent=m?'3D face ready ✓':'No face found, a flat photo will be used. Try a straight, well-lit photo.';
+      stat.style.color=m?'#7be0a0':'#ffb3b3';
+    });
+    AV[key].skin=hex;d.querySelector('[data-k=skin]').value=hex;
+  }
+  paint();
+}
+buildAvatar('from','You');buildAvatar('to','Them');
+
+const drop=$('drop');
+drop.onclick=()=>$('file').click();
+$('file').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>addFiles([...e.dataTransfer.files]));
+
+function drawQR(url){
+  const qr=qrcode(0,'H');qr.addData(url);qr.make();
+  const n=qr.getModuleCount(),c=$('qr'),x=c.getContext('2d'),q=2,size=c.width,cell=size/(n+q*2);
+  x.fillStyle='#fff';x.fillRect(0,0,size,size);
+  x.fillStyle='#c2185b';
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(qr.isDark(r,k))x.fillRect(Math.floor((k+q)*cell),Math.floor((r+q)*cell),Math.ceil(cell),Math.ceil(cell));
+  // small heart in the centre (H level error correction tolerates it)
+  const cx=size/2,cy=size/2,s=size*.055;
+  x.fillStyle='#fff';x.beginPath();x.arc(cx,cy,s*1.9,0,7);x.fill();
+  x.fillStyle='#e8557a';x.beginPath();
+  x.moveTo(cx,cy+s*1.1);x.bezierCurveTo(cx-s*2.2,cy-s*.2,cx-s*.9,cy-s*1.6,cx,cy-s*.5);
+  x.bezierCurveTo(cx+s*.9,cy-s*1.6,cx+s*2.2,cy-s*.2,cx,cy+s*1.1);x.fill();
+  $('dl').href=c.toDataURL('image/png');
+}
+
+$('go').onclick=async()=>{
+  $('err').textContent='';
+  if(!items.length){$('err').textContent='Add at least one photo first.';return}
+  $('go').disabled=true;$('go').textContent='Creating…';
+  const fd=new FormData();
+  fd.append('from',$('from').value);fd.append('to',$('to').value);
+  fd.append('plaque',$('plaque').value);fd.append('message',$('message').value);
+  fd.append('captions',JSON.stringify(items.map(i=>i.caption)));
+  fd.append('avatars',JSON.stringify(AV));
+  fd.append('meshes',JSON.stringify(faceMesh));
+  if(faceBlob.from)fd.append('face_from',faceBlob.from,'face_from.jpg');
+  if(faceBlob.to)fd.append('face_to',faceBlob.to,'face_to.jpg');
+  items.forEach((it,i)=>fd.append('photos',it.blob,'p'+i+'.jpg'));
+  try{
+    const r=await fetch('/api/gifts',{method:'POST',body:fd});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||'Something went wrong');
+    const full=location.origin+j.url;
+    $('formView').style.display='none';$('result').style.display='block';
+    $('url').value=full;$('open').href=j.url;drawQR(full);
+    $('result').scrollIntoView({behavior:'smooth'});
+  }catch(e){$('err').textContent=e.message;$('go').disabled=false;$('go').textContent='Create my museum'}
+};
+$('copy').onclick=()=>{$('url').select();navigator.clipboard?.writeText($('url').value);$('copy').textContent='Copied'};
+</script>
+</body></html>
